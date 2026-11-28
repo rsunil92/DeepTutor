@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import logging
@@ -11,6 +12,16 @@ import secrets
 import threading
 from typing import Any
 from uuid import uuid4
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 from deeptutor.services.file_io import atomic_write_text
 from deeptutor.utils.secret_files import write_secret_text
@@ -33,9 +44,36 @@ logger = logging.getLogger(__name__)
 # multi-worker deployments still race and must rely on an external user store
 # (e.g. PocketBase), which is documented in the multi-user README.
 _USERS_WRITE_LOCK = threading.Lock()
+_MAX_LOGIN_ATTEMPTS = 5
+_LOGIN_LOCKOUT_SECONDS = 15 * 60
+
+
+@contextmanager
+def _users_process_lock():
+    USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = USERS_FILE.with_name(f"{USERS_FILE.name}.lock")
+    with lock_path.open("a+b") as lock_file:
+        if fcntl is not None:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        elif msvcrt is not None:
+            lock_file.seek(0)
+            if lock_file.tell() == 0:
+                lock_file.write(b"\0")
+                lock_file.flush()
+            lock_file.seek(0)
+            msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+        try:
+            yield
+        finally:
+            if fcntl is not None:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            elif msvcrt is not None:
+                lock_file.seek(0)
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
 
 AUTH_DIR = SYSTEM_ROOT / "auth"
 USERS_FILE = AUTH_DIR / "users.json"
+LOGIN_LOCKS_FILE = AUTH_DIR / "login_locks.json"
 SECRET_FILE = AUTH_DIR / "auth_secret"
 LEGACY_USERS_FILE = PROJECT_ROOT / "data" / "user" / "auth_users.json"
 LEGACY_SECRET_FILE = PROJECT_ROOT / "data" / "user" / "auth_secret"
@@ -83,6 +121,8 @@ def _canonical_record(
         "avatar": str(value.get("avatar") or ""),
         "preset": preset,
         "must_change_password": bool(value.get("must_change_password", False)),
+        "failed_login_attempts": int(value.get("failed_login_attempts", 0)),
+        "locked_until": str(value.get("locked_until") or ""),
     }
     if "book_permission" in value:
         record["book_permission"] = canonical_book_permission(value.get("book_permission"))
@@ -231,7 +271,7 @@ def save_user(
     USERS_FILE.parent.mkdir(parents=True, exist_ok=True)
     # Read-modify-write must be atomic so concurrent first-time registrations
     # cannot each see an empty store and each promote themselves to admin.
-    with _USERS_WRITE_LOCK:
+    with _USERS_WRITE_LOCK, _users_process_lock():
         # Called without the env arguments on purpose: ``users`` is written back
         # to disk below, and the bootstrap admin must stay an in-memory overlay.
         users = load_users()
@@ -257,10 +297,93 @@ def save_user(
             "preset": effective_preset,
             "book_permission": canonical_book_permission(existing.get("book_permission")),
             "learner_profile": normalize_profile(existing.get("learner_profile")),
+            "failed_login_attempts": int(existing.get("failed_login_attempts", 0)),
+            "locked_until": str(existing.get("locked_until") or ""),
         }
         users[username] = record
         _write_users(users)
     return record
+
+
+def _read_login_locks() -> dict[str, dict[str, Any]]:
+    if not LOGIN_LOCKS_FILE.exists():
+        return {}
+    value = _read_json(LOGIN_LOCKS_FILE)
+    return value if isinstance(value, dict) else {}
+
+
+def _write_login_locks(locks: dict[str, dict[str, Any]]) -> None:
+    LOGIN_LOCKS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_text(LOGIN_LOCKS_FILE, json.dumps(locks, indent=2, ensure_ascii=False))
+
+
+def _get_bootstrap_login_lock(username: str) -> tuple[int, str]:
+    lock = _read_login_locks().get(username)
+    if not isinstance(lock, dict):
+        return 0, ""
+    return int(lock.get("failed_attempts", 0)), str(lock.get("locked_until") or "")
+
+
+def _record_bootstrap_failed_login(username: str) -> str:
+    locks = _read_login_locks()
+    lock = locks.get(username) if isinstance(locks.get(username), dict) else {}
+    attempts = int(lock.get("failed_attempts", 0)) + 1
+    locked_until = ""
+    if attempts >= _MAX_LOGIN_ATTEMPTS:
+        from datetime import timedelta
+
+        locked_until = (datetime.now(timezone.utc) + timedelta(seconds=_LOGIN_LOCKOUT_SECONDS)).isoformat()
+    lock = {"failed_attempts": attempts, "locked_until": locked_until}
+    locks[username] = lock
+    _write_login_locks(locks)
+    return locked_until
+
+
+def _clear_bootstrap_login_lock(username: str) -> None:
+    locks = _read_login_locks()
+    if username in locks:
+        locks.pop(username, None)
+        _write_login_locks(locks)
+
+
+def get_login_lock(username: str) -> tuple[int, str]:
+    users = load_users()
+    record = users.get(username)
+    if not isinstance(record, dict):
+        return _get_bootstrap_login_lock(username)
+    return int(record.get("failed_login_attempts", 0)), str(record.get("locked_until") or "")
+
+
+def record_failed_login(username: str) -> str:
+    with _USERS_WRITE_LOCK, _users_process_lock():
+        users = load_users()
+        record = users.get(username)
+        if not isinstance(record, dict):
+            return _record_bootstrap_failed_login(username)
+        attempts = int(record.get("failed_login_attempts", 0)) + 1
+        locked_until = ""
+        if attempts >= _MAX_LOGIN_ATTEMPTS:
+            from datetime import timedelta
+
+            locked_until = (datetime.now(timezone.utc) + timedelta(seconds=_LOGIN_LOCKOUT_SECONDS)).isoformat()
+        record["failed_login_attempts"] = attempts
+        record["locked_until"] = locked_until
+        users[username] = record
+        _write_users(users)
+        return locked_until
+
+
+def record_successful_login(username: str) -> None:
+    with _USERS_WRITE_LOCK, _users_process_lock():
+        users = load_users()
+        record = users.get(username)
+        if not isinstance(record, dict):
+            _clear_bootstrap_login_lock(username)
+            return
+        record["failed_login_attempts"] = 0
+        record["locked_until"] = ""
+        users[username] = record
+        _write_users(users)
 
 
 def list_user_info(  # nosec B107 - empty defaults mean "no env fallback supplied".

@@ -1,5 +1,5 @@
 """
-Authentication service for DeepTutor.
+Authentication service for Astitvam.
 
 Disabled by default (auth.enabled=false) so localhost users are unaffected.
 When enabled, guards all API routes with JWT bearer tokens.
@@ -434,12 +434,33 @@ def authenticate(username: str, password: str) -> TokenPayload | None:
     if not record:
         return None
 
+    from deeptutor.multi_user.identity import (
+        get_login_lock,
+        record_failed_login,
+        record_successful_login,
+    )
+
+    _failed_attempts, locked_until = get_login_lock(username)
+    if locked_until:
+        try:
+            from datetime import datetime, timezone
+
+            locked_at = datetime.fromisoformat(locked_until)
+            if locked_at.tzinfo is None:
+                locked_at = locked_at.replace(tzinfo=timezone.utc)
+            if locked_at > datetime.now(timezone.utc):
+                return None
+        except ValueError:
+            return None
+
     hashed = record.get("hash", "") if isinstance(record, dict) else record
     if not verify_password(password, hashed):
+        record_failed_login(username)
         return None
 
     role = record.get("role", "user") if isinstance(record, dict) else "user"
     user_id = str(record.get("id") or "") if isinstance(record, dict) else ""
+    record_successful_login(username)
     return TokenPayload(username=username, role=role, user_id=user_id)
 
 

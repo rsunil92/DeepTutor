@@ -173,7 +173,7 @@ def _require_private_frontend(request: Request) -> None:
     )
     raise HTTPException(
         status_code=status.HTTP_403_FORBIDDEN,
-        detail="Sign-in is only available from a private DeepTutor origin",
+        detail="Sign-in is only available from a private Astitvam origin",
     )
 
 
@@ -240,8 +240,10 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_valid(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
+        if len(v) < 12:
+            raise ValueError("Password must be at least 12 characters")
+        if not any(char.isalpha() for char in v) or not any(char.isdigit() for char in v):
+            raise ValueError("Password must contain at least one letter and one number")
         return v
 
 
@@ -272,8 +274,10 @@ class ChangePasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def new_password_valid(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
+        if len(v) < 12:
+            raise ValueError("Password must be at least 12 characters")
+        if not any(char.isalpha() for char in v) or not any(char.isdigit() for char in v):
+            raise ValueError("Password must contain at least one letter and one number")
         return v
 
 
@@ -285,8 +289,10 @@ class AdminResetPasswordRequest(BaseModel):
     @field_validator("new_password")
     @classmethod
     def new_password_valid(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters")
+        if len(v) < 12:
+            raise ValueError("Password must be at least 12 characters")
+        if not any(char.isalpha() for char in v) or not any(char.isdigit() for char in v):
+            raise ValueError("Password must contain at least one letter and one number")
         return v
 
 
@@ -862,16 +868,16 @@ async def receive_codex_oauth_callback(
     except CodexAuthError as exc:
         return HTMLResponse(
             (
-                "<!doctype html><title>DeepTutor Codex</title>"
-                "<p>Authentication could not be received. Return to DeepTutor and try again.</p>"
+                "<!doctype html><title>Astitvam Codex</title>"
+                "<p>Authentication could not be received. Return to Astitvam and try again.</p>"
             ),
             status_code=exc.http_status,
             headers=headers,
         )
     return HTMLResponse(
         (
-            "<!doctype html><title>DeepTutor Codex</title>"
-            "<p>Authentication received. You can return to DeepTutor.</p>"
+            "<!doctype html><title>Astitvam Codex</title>"
+            "<p>Authentication received. You can return to Astitvam.</p>"
         ),
         headers=headers,
     )

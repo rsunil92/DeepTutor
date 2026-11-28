@@ -89,9 +89,9 @@ services:
   # `http://pocketbase:8090` in data/user/settings/integrations.json.
   # Leave blank to run with the SQLite fallback (single-user / invite-only).
   pocketbase:
-    image: ghcr.io/muchobien/pocketbase:latest
+    image: "${POCKETBASE_IMAGE:-ghcr.io/muchobien/pocketbase:latest}"
     container_name: deeptutor-pocketbase
-    pull_policy: always
+    pull_policy: missing
     restart: unless-stopped
     userns_mode: keep-id
     read_only: true

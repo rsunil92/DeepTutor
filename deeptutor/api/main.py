@@ -92,12 +92,11 @@ def _build_cors_settings() -> dict[str, object]:
         if origin not in origins:
             origins.append(origin)
 
-    # Auth is disabled by default. In that local/single-user mode, mirror the
-    # pre-v1.3.8 behavior and allow remote Docker/LAN origins out of the box.
-    # When auth is enabled, require explicit CORS_ORIGIN(S) for credentialed
-    # cross-origin requests.
-    allow_origin_regex = None if auth_settings["enabled"] else r"https?://.*"
-    mode = "explicit" if auth_settings["enabled"] else "permissive"
+    # Never grant credentialed CORS access to every remote origin.
+    # Loopback origins remain allowed for the bundled local frontend and
+    # explicit CORS_ORIGIN(S) are required for public deployments.
+    allow_origin_regex = None
+    mode = "explicit"
     return {
         "allow_origins": origins,
         "allow_origin_regex": allow_origin_regex,
@@ -362,7 +361,7 @@ async def lifespan(app: FastAPI):
 from deeptutor.services.workspace.activity import WorkspaceActivityMiddleware
 
 app = FastAPI(
-    title="DeepTutor API",
+    title="Astitvam API",
     version="1.0.0",
     lifespan=lifespan,
     # Disable automatic trailing slash redirects to prevent protocol downgrade issues
@@ -519,7 +518,7 @@ mount_module_routes(app, _router_loader)
 
 @app.get("/")
 async def root():
-    return {"message": "Welcome to DeepTutor API"}
+    return {"message": "Welcome to Astitvam API"}
 
 
 @app.get("/health/live")

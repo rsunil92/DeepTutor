@@ -48,8 +48,9 @@ services:
   # Leave integrations.pocketbase_url blank to run without PocketBase (SQLite fallback).
   # ============================================
   pocketbase:
-    image: ghcr.io/muchobien/pocketbase:latest
+    image: "${POCKETBASE_IMAGE:-ghcr.io/muchobien/pocketbase:latest}"
     container_name: pocketbase
+    pull_policy: missing
     restart: unless-stopped
     ports:
       - "${DEEPTUTOR_DOCKER_POCKETBASE_PORT:-8090}:8090"
@@ -82,8 +83,8 @@ services:
     container_name: deeptutor
     restart: unless-stopped
     ports:
-      - "${DEEPTUTOR_DOCKER_BACKEND_PORT:-8001}:${DEEPTUTOR_DOCKER_BACKEND_PORT:-8001}"
-      - "${DEEPTUTOR_DOCKER_FRONTEND_PORT:-3782}:${DEEPTUTOR_DOCKER_FRONTEND_PORT:-3782}"
+      - "127.0.0.1:${DEEPTUTOR_DOCKER_BACKEND_PORT:-8001}:${DEEPTUTOR_DOCKER_BACKEND_PORT:-8001}"
+      - "127.0.0.1:${DEEPTUTOR_DOCKER_FRONTEND_PORT:-3782}:${DEEPTUTOR_DOCKER_FRONTEND_PORT:-3782}"
 
     volumes:
       # Everything DeepTutor persists lives under ./data — one tree to mount

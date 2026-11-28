@@ -58,14 +58,27 @@ def test_register_username_is_trimmed() -> None:
     assert RegisterRequest(username="  admin  ", password="password1234").username == "admin"
 
 
-@pytest.mark.parametrize("password", ["", "short", "1234567"])  # all < 8 chars
+@pytest.mark.parametrize("password", ["", "short", "1234567", "abcdefghijkl"])  # all lack length/number
 def test_register_rejects_short_password(password: str) -> None:
     with pytest.raises(ValidationError):
         RegisterRequest(username="admin", password=password)
 
 
-def test_register_accepts_eight_char_password() -> None:
-    assert RegisterRequest(username="admin", password="12345678").password == "12345678"
+def test_register_accepts_twelve_char_password() -> None:
+    assert RegisterRequest(username="admin", password="Password1234").password == "Password1234"
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "123456789012",
+        "abcdefghijklmnop",
+        "PasswordOnly!",
+    ],
+)
+def test_register_rejects_password_missing_required_mix(password: str) -> None:
+    with pytest.raises(ValidationError):
+        RegisterRequest(username="admin", password=password)
 
 
 # ---------------------------------------------------------------------------
@@ -103,6 +116,21 @@ def test_authenticate_round_trip_with_plain_username(
 
     assert auth_service.authenticate("plainuser", "wrong-password") is None
     assert auth_service.authenticate("ghost", "password1234") is None
+
+
+def test_authenticate_locks_account_after_failed_attempts(
+    monkeypatch: pytest.MonkeyPatch, seed_user
+) -> None:
+    pytest.importorskip("bcrypt")
+    from deeptutor.services import auth as auth_service
+
+    monkeypatch.setattr(auth_service, "AUTH_ENABLED", True)
+    seed_user("lockme", password="Password1234")
+
+    for _ in range(5):
+        assert auth_service.authenticate("lockme", "WrongPassword1") is None
+
+    assert auth_service.authenticate("lockme", "Password1234") is None
 
 
 # ---------------------------------------------------------------------------
