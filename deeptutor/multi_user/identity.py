@@ -516,13 +516,16 @@ def set_password(username: str, hashed_password: str) -> dict[str, Any] | None:
     """Replace one account's password hash without changing its identity fields."""
     if not USERS_FILE.exists():
         return None
-    with _USERS_WRITE_LOCK:
+    with _USERS_WRITE_LOCK, _users_process_lock():
         users = load_users()
         record = users.get(username)
         if record is None:
             return None
         record["hash"] = hashed_password
+        record["failed_login_attempts"] = 0
+        record["locked_until"] = ""
         _write_users(users)
+        _clear_bootstrap_login_lock(username)
         return deepcopy(record)
 
 
