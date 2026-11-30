@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search, Send, Users } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
+  inputClass,
+  selectClass,
   SettingSection,
   SettingsPageHeader,
 } from "@/components/settings/shared";
@@ -44,9 +46,17 @@ export default function CollaborationSettingsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [expandedCollabId, setExpandedCollabId] = useState("");
 
-  const loadAll = useCallback(async () => {
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const param = new URLSearchParams(window.location.search).get("collab");
+    if (param) setExpandedCollabId(param);
+  }, []);
+
+  const loadAll = useCallback(async (clearNotice = false) => {
     setError("");
+    if (clearNotice) setNotice("");
     try {
       const [auth, userList, reqs, collabs] = await Promise.all([
         fetchAuthStatus(),
@@ -138,6 +148,13 @@ export default function CollaborationSettingsPage() {
       .filter((u) => !connectedOrPendingIds.has(u.id))
       .filter((u) => !q || u.username.toLowerCase().includes(q));
   }, [users, connectedOrPendingIds, searchQuery]);
+
+  // Auto-select when search narrows down to a single matching user
+  useEffect(() => {
+    if (searchQuery.trim() && availableUsers.length === 1) {
+      setSelectedUserId(availableUsers[0].id);
+    }
+  }, [searchQuery, availableUsers]);
 
   const handleSyncChange = async (mode: SyncMode) => {
     setSyncMode(mode);
@@ -236,23 +253,30 @@ export default function CollaborationSettingsPage() {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => void loadAll()}
+            onClick={() => void loadAll(true)}
             disabled={loading}
           >
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            <RefreshCw className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
             {t("Refresh")}
           </Button>
         }
       />
 
       {error ? (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-[13px] text-red-600 dark:text-red-400">
+        <div
+          role="alert"
+          className="rounded-xl border border-red-500/30 bg-red-500/5 px-4 py-3 text-[13px] text-red-600 dark:text-red-400"
+        >
           {error}
         </div>
       ) : null}
 
       {notice ? (
-        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-[13px] text-emerald-700 dark:text-emerald-400">
+        <div
+          role="status"
+          aria-live="polite"
+          className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-[13px] text-emerald-700 dark:text-emerald-400"
+        >
           {notice}
         </div>
       ) : null}
@@ -269,6 +293,7 @@ export default function CollaborationSettingsPage() {
             <button
               key={mode}
               type="button"
+              aria-pressed={syncMode === mode}
               onClick={() => void handleSyncChange(mode)}
               className={`rounded-lg border px-4 py-2 text-[13px] font-medium transition-colors ${
                 syncMode === mode
@@ -323,13 +348,17 @@ export default function CollaborationSettingsPage() {
           className="space-y-3 py-2"
         >
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--muted-foreground)]" />
+            <Search
+              className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[var(--muted-foreground)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label={t("Search users by username")}
               placeholder={t("Search users by username…")}
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--background)] py-2 pl-9 pr-3 text-[13px] text-[var(--foreground)]"
+              className={`${inputClass} pl-9`}
             />
           </div>
 
@@ -337,7 +366,8 @@ export default function CollaborationSettingsPage() {
             <select
               value={selectedUserId}
               onChange={(e) => setSelectedUserId(e.target.value)}
-              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[13px] text-[var(--foreground)]"
+              aria-label={t("Select a user to connect")}
+              className={`${selectClass} flex-1`}
             >
               <option value="">
                 {availableUsers.length === 0
@@ -355,8 +385,9 @@ export default function CollaborationSettingsPage() {
               type="text"
               value={requestMessage}
               onChange={(e) => setRequestMessage(e.target.value)}
+              aria-label={t("Optional connection note")}
               placeholder={t("Optional note…")}
-              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--background)] px-3 py-2 text-[13px] text-[var(--foreground)]"
+              className={`${inputClass} flex-1`}
             />
 
             <Button
@@ -365,7 +396,7 @@ export default function CollaborationSettingsPage() {
               size="sm"
               disabled={!selectedUserId || busy}
             >
-              <Send className="mr-1.5 h-3.5 w-3.5" />
+              <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
               {t("Send request")}
             </Button>
           </div>
@@ -396,6 +427,7 @@ export default function CollaborationSettingsPage() {
                 key={collab.id}
                 collaboration={collab}
                 currentUserId={currentUserId}
+                defaultExpanded={collab.id === expandedCollabId}
                 onRemove={(id) => void handleRemove(id)}
               />
             ))

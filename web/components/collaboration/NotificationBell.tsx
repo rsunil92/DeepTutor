@@ -108,7 +108,15 @@ export function NotificationBell({ collapsed = false }: NotificationBellProps) {
       }
     }
     setOpen(false);
-    router.push("/settings/collaboration");
+    const collabId =
+      typeof item.metadata?.collaboration_id === "string"
+        ? item.metadata.collaboration_id
+        : "";
+    router.push(
+      collabId
+        ? `/settings/collaboration?collab=${encodeURIComponent(collabId)}`
+        : "/settings/collaboration",
+    );
   };
 
   const handleMarkAllRead = async () => {
@@ -129,6 +137,7 @@ export function NotificationBell({ collapsed = false }: NotificationBellProps) {
           setOpen((prev) => !prev);
           if (!open) void load();
         }}
+        aria-expanded={open}
         className="dt-menu-item w-full justify-between"
         title={t("Notifications")}
         aria-label={t("Notifications")}
@@ -164,7 +173,7 @@ export function NotificationBell({ collapsed = false }: NotificationBellProps) {
             ) : null}
           </div>
 
-          <div className="max-h-60 divide-y divide-[color-mix(in_srgb,var(--border)_40%,transparent)] overflow-y-auto">
+          <div className="max-h-52 divide-y divide-[color-mix(in_srgb,var(--border)_40%,transparent)] overflow-y-auto">
             {notifications.length === 0 ? (
               <div className="px-3 py-4 text-center text-[12px] text-[var(--muted-foreground)]">
                 {t("No notifications yet.")}

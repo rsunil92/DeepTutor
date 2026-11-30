@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+  ArrowUpRight,
   BookOpen,
   Clock,
   FileText,
@@ -24,6 +26,16 @@ interface CollaboratorDashboardProps {
   collaborationId: string;
   currentUserId: string;
   refreshTick?: number;
+}
+
+function sharedItemHref(item: SharedItem): string | null {
+  if (item.item_type === "knowledge_base") {
+    return `/knowledge-bases/${encodeURIComponent(item.item_id)}`;
+  }
+  if (item.item_type === "mastery_path") {
+    return `/learning/mastery/${encodeURIComponent(item.item_id)}`;
+  }
+  return null;
 }
 
 export function CollaboratorDashboard({
@@ -80,7 +92,10 @@ export function CollaboratorDashboard({
 
   if (error) {
     return (
-      <div className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-[12.5px] text-red-600 dark:text-red-400">
+      <div
+        role="alert"
+        className="mt-3 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-[12.5px] text-red-600 dark:text-red-400"
+      >
         {error}
       </div>
     );
@@ -97,7 +112,7 @@ export function CollaboratorDashboard({
           })}
         </div>
         <Button size="sm" variant="ghost" onClick={() => void load()}>
-          <RefreshCw className="mr-1 h-3.5 w-3.5" />
+          <RefreshCw className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
           {t("Refresh")}
         </Button>
       </div>
@@ -106,7 +121,7 @@ export function CollaboratorDashboard({
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-lg border border-[color-mix(in_srgb,var(--border)_60%,transparent)] bg-[var(--card)] p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-            <GraduationCap className="h-3.5 w-3.5" />
+            <GraduationCap className="h-3.5 w-3.5" aria-hidden="true" />
             {t("Mastery")}
           </div>
           <div className="mt-1 text-lg font-semibold text-[var(--foreground)]">
@@ -115,7 +130,7 @@ export function CollaboratorDashboard({
         </div>
         <div className="rounded-lg border border-[color-mix(in_srgb,var(--border)_60%,transparent)] bg-[var(--card)] p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-            <BookOpen className="h-3.5 w-3.5" />
+            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
             {t("Topics studied")}
           </div>
           <div className="mt-1 text-lg font-semibold text-[var(--foreground)]">
@@ -124,7 +139,7 @@ export function CollaboratorDashboard({
         </div>
         <div className="rounded-lg border border-[color-mix(in_srgb,var(--border)_60%,transparent)] bg-[var(--card)] p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-            <Layers className="h-3.5 w-3.5" />
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
             {t("Active / Completed")}
           </div>
           <div className="mt-1 text-lg font-semibold text-[var(--foreground)]">
@@ -133,7 +148,7 @@ export function CollaboratorDashboard({
         </div>
         <div className="rounded-lg border border-[color-mix(in_srgb,var(--border)_60%,transparent)] bg-[var(--card)] p-3">
           <div className="flex items-center gap-1.5 text-[11px] text-[var(--muted-foreground)]">
-            <Clock className="h-3.5 w-3.5" />
+            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
             {t("Time spent")}
           </div>
           <div className="mt-1 text-lg font-semibold text-[var(--foreground)]">
@@ -184,32 +199,51 @@ export function CollaboratorDashboard({
           </p>
         ) : (
           <div className="space-y-1.5">
-            {sharedItems.map((item) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between rounded-lg border border-[color-mix(in_srgb,var(--border)_50%,transparent)] bg-[var(--card)] px-3 py-2 text-[12px]"
-              >
-                <div className="flex items-center gap-2">
-                  <FileText className="h-3.5 w-3.5 text-[var(--muted-foreground)]" />
-                  <span className="font-medium text-[var(--foreground)]">
-                    {item.item_name}
-                  </span>
-                  <span className="rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10.5px] text-[var(--muted-foreground)]">
-                    {item.item_type.replace("_", " ")}
-                  </span>
+            {sharedItems.map((item) => {
+              const href = sharedItemHref(item);
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between rounded-lg border border-[color-mix(in_srgb,var(--border)_50%,transparent)] bg-[var(--card)] px-3 py-2 text-[12px]"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <FileText
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]"
+                      aria-hidden="true"
+                    />
+                    {href ? (
+                      <Link
+                        href={href}
+                        className="inline-flex items-center gap-1 truncate font-medium text-[var(--foreground)] hover:underline"
+                      >
+                        <span className="truncate">{item.item_name}</span>
+                        <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </Link>
+                    ) : (
+                      <span className="truncate font-medium text-[var(--foreground)]">
+                        {item.item_name}
+                      </span>
+                    )}
+                    <span className="shrink-0 rounded bg-[var(--muted)] px-1.5 py-0.5 text-[10.5px] text-[var(--muted-foreground)]">
+                      {item.item_type.replace("_", " ")}
+                    </span>
+                  </div>
+                  {item.shared_by_user_id === currentUserId ? (
+                    <button
+                      type="button"
+                      onClick={() => void handleRevoke(item.id)}
+                      aria-label={t("Revoke share for {{name}}", {
+                        name: item.item_name,
+                      })}
+                      className="rounded p-1 text-[var(--muted-foreground)] hover:bg-red-500/10 hover:text-red-600"
+                      title={t("Revoke share")}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  ) : null}
                 </div>
-                {item.shared_by_user_id === currentUserId ? (
-                  <button
-                    type="button"
-                    onClick={() => void handleRevoke(item.id)}
-                    className="rounded p-1 text-[var(--muted-foreground)] hover:bg-red-500/10 hover:text-red-600"
-                    title={t("Revoke share")}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                ) : null}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

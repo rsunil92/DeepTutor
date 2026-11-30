@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Check, Share2, Users, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import Button from "@/components/ui/Button";
@@ -28,6 +28,7 @@ export function ShareWithCollaboratorButton({
   className = "",
 }: ShareWithCollaboratorButtonProps) {
   const { t } = useTranslation();
+  const headingId = useId();
   const [open, setOpen] = useState(false);
   const [currentUserId, setCurrentUserId] = useState("");
   const [collaborations, setCollaborations] = useState<Collaboration[]>([]);
@@ -35,6 +36,15 @@ export function ShareWithCollaboratorButton({
   const [sharedWith, setSharedWith] = useState<Set<string>>(new Set());
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -91,33 +101,47 @@ export function ShareWithCollaboratorButton({
         className={className}
         title={t("Share with collaborator")}
       >
-        <Share2 className="mr-1.5 h-3.5 w-3.5" />
+        <Share2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
         {t("Share")}
       </Button>
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--overlay)] p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={headingId}
+            className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--card)] p-5 shadow-xl"
+          >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-[15px] font-semibold text-[var(--foreground)]">
-                <Share2 className="h-4 w-4" />
+              <div
+                id={headingId}
+                className="flex items-center gap-2 text-[15px] font-semibold text-[var(--foreground)]"
+              >
+                <Share2 className="h-4 w-4" aria-hidden="true" />
                 {t("Share with collaborator")}
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
+                aria-label={t("Close")}
                 className="rounded-lg p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
             <p className="mt-1.5 text-[12px] text-[var(--muted-foreground)]">
-              {t("Sharing \"{{name}}\"", { name: itemName })}
+              {t('Sharing "{{name}}"', { name: itemName })}
             </p>
 
             {error ? (
-              <p className="mt-3 text-[12px] text-red-600 dark:text-red-400">
+              <p role="alert" className="mt-3 text-[12px] text-red-600 dark:text-red-400">
                 {error}
               </p>
             ) : null}
@@ -129,7 +153,7 @@ export function ShareWithCollaboratorButton({
                 </p>
               ) : collaborations.length === 0 ? (
                 <div className="flex items-center gap-2 rounded-xl border border-dashed border-[var(--border)] p-4 text-[12.5px] text-[var(--muted-foreground)]">
-                  <Users className="h-4 w-4 shrink-0" />
+                  <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
                   {t(
                     "No collaborators yet. Connect with someone in Settings → Collaboration.",
                   )}
@@ -157,7 +181,7 @@ export function ShareWithCollaboratorButton({
                       >
                         {done ? (
                           <>
-                            <Check className="mr-1 h-3.5 w-3.5" />
+                            <Check className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
                             {t("Shared")}
                           </>
                         ) : sharingId === collab.id ? (
