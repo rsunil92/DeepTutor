@@ -141,7 +141,7 @@ export async function declineConnectRequest(
 }
 
 export async function listCollaborations(): Promise<Collaboration[]> {
-  const res = await apiFetch(apiUrl("/api/collaboration/"));
+  const res = await apiFetch(apiUrl("/api/collaboration"));
   return readJsonOrThrow<Collaboration[]>(res);
 }
 

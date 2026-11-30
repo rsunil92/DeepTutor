@@ -103,7 +103,8 @@ async def decline_request(request_id: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-@router.get("/")
+@router.get("")
+@router.get("/", include_in_schema=False)
 async def list_collaborations() -> list[dict[str, Any]]:
     user = get_current_user()
     return service.list_my_collaborations(user.id)
