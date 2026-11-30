@@ -42,10 +42,40 @@ function externalWsOrigin(): string | null {
   return null;
 }
 
+export function hasExternalWsOrigin(): boolean {
+  return externalWsOrigin() !== null;
+}
+
 export function wsUrl(path: string): string {
+  if (path.startsWith("ws://") || path.startsWith("wss://")) return path;
   const scoped = scopedUrl(path);
   const origin = externalWsOrigin();
   return origin ? `${origin}${scoped}` : scoped;
+}
+
+let cachedWsToken: string | null = null;
+
+export async function resolveWsUrl(path: string): Promise<string> {
+  const base = wsUrl(path);
+  if (!hasExternalWsOrigin()) return base;
+  try {
+    if (!cachedWsToken) {
+      const res = await apiFetch(apiUrl("/api/auth/ws-token"), {
+        skipAuthRedirect: true,
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { token?: string };
+        cachedWsToken = data.token || "";
+      }
+    }
+    if (cachedWsToken) {
+      const sep = base.includes("?") ? "&" : "?";
+      return `${base}${sep}token=${encodeURIComponent(cachedWsToken)}`;
+    }
+  } catch {
+    // fall back to unauthenticated URL if token fetch fails
+  }
+  return base;
 }
 
 export function parseAuthEnabled(raw: string | undefined): boolean {

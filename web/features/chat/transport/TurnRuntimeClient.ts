@@ -10,7 +10,7 @@ import {
   newCommandId,
 } from "@/contracts/parse/turn-command";
 import { parseTurnEvent } from "@/contracts/parse/turn-event";
-import { wsUrl } from "@/shared/api/client";
+import { hasExternalWsOrigin, resolveWsUrl, wsUrl } from "@/shared/api/client";
 import { NO_LLM_ACCESS } from "../model/protocol";
 
 import {
@@ -165,9 +165,23 @@ export class TurnRuntimeClient {
     if (this.socket && this.socket.readyState <= SOCKET_OPEN) return;
     this.clearReconnect();
     this.setState(this.turnId ? "recovering" : "connecting");
+    if (hasExternalWsOrigin()) {
+      const gen = this.generation;
+      void resolveWsUrl(this.options.url).then((resolved) => {
+        if (this.stopped || gen !== this.generation) return;
+        this.openSocket(resolved);
+      });
+      return;
+    }
+    this.openSocket(this.options.url);
+  }
+
+  private openSocket(targetUrl: string): void {
+    if (this.stopped) return;
+    if (this.socket && this.socket.readyState <= SOCKET_OPEN) return;
     let socket: TurnSocket;
     try {
-      socket = this.options.socketFactory(this.options.url);
+      socket = this.options.socketFactory(targetUrl);
     } catch {
       this.socket = null;
       this.clearReplayProbe();

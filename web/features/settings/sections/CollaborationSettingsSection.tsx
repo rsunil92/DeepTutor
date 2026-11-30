@@ -11,7 +11,7 @@ import Button from "@/components/ui/Button";
 import { CollaboratorCard } from "@/components/collaboration/CollaboratorCard";
 import { ConnectRequestCard } from "@/components/collaboration/ConnectRequestCard";
 import { fetchAuthStatus } from "@/lib/auth";
-import { wsUrl } from "@/shared/api/client";
+import { resolveWsUrl } from "@/shared/api/client";
 import {
   acceptConnectRequest,
   declineConnectRequest,
@@ -89,30 +89,34 @@ export default function CollaborationSettingsPage() {
     }, 10_000);
 
     let socket: WebSocket | null = null;
+    let cancelled = false;
     if (typeof window !== "undefined") {
-      try {
-        const path = wsUrl("/api/collaboration/ws");
-        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const target = path.startsWith("ws")
-          ? path
-          : `${proto}//${window.location.host}${path}`;
-        socket = new WebSocket(target);
-        socket.onmessage = (event) => {
-          try {
-            const msg = JSON.parse(event.data as string) as { type?: string };
-            if (msg.type?.startsWith("collaboration:")) {
-              void loadAll();
+      void resolveWsUrl("/api/collaboration/ws")
+        .then((path) => {
+          if (cancelled) return;
+          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const target = path.startsWith("ws")
+            ? path
+            : `${proto}//${window.location.host}${path}`;
+          socket = new WebSocket(target);
+          socket.onmessage = (event) => {
+            try {
+              const msg = JSON.parse(event.data as string) as { type?: string };
+              if (msg.type?.startsWith("collaboration:")) {
+                void loadAll();
+              }
+            } catch {
+              // ignore
             }
-          } catch {
-            // ignore
-          }
-        };
-      } catch {
-        // fallback to 10s poll
-      }
+          };
+        })
+        .catch(() => {
+          // fallback to 10s poll
+        });
     }
 
     return () => {
+      cancelled = true;
       clearInterval(timer);
       socket?.close();
     };

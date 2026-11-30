@@ -1035,6 +1035,22 @@ async def device_login(body: DeviceLoginRequest, response: Response) -> dict:
     }
 
 
+@router.get("/ws-token")
+async def get_ws_token(
+    response: Response,
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    dt_token: str | None = Cookie(default=None, alias=_COOKIE_NAME),
+) -> dict[str, str]:
+    """Return the active auth token so cross-origin WebSocket clients can authenticate."""
+    _no_store(response)
+    if not AUTH_ENABLED:
+        return {"token": ""}
+    token = _extract_token(authorization, dt_token)
+    if not token or not decode_token(token):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    return {"token": token}
+
+
 @router.post("/session-handoff")
 async def create_session_handoff(
     body: SessionHandoffCreateRequest,

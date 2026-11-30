@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell, CheckCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { wsUrl } from "@/shared/api/client";
+import { resolveWsUrl } from "@/shared/api/client";
 import {
   listNotifications,
   markAllNotificationsRead,
@@ -41,37 +41,41 @@ export function NotificationBell({ collapsed = false }: NotificationBellProps) {
     }, 30_000);
 
     let socket: WebSocket | null = null;
+    let cancelled = false;
     if (typeof window !== "undefined") {
-      try {
-        const path = wsUrl("/api/collaboration/ws");
-        const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const target = path.startsWith("ws")
-          ? path
-          : `${proto}//${window.location.host}${path}`;
-        socket = new WebSocket(target);
-        socket.onmessage = (event) => {
-          try {
-            const msg = JSON.parse(event.data as string) as {
-              type?: string;
-              data?: CollaborationNotification;
-            };
-            if (msg.type?.startsWith("collaboration:") && msg.data) {
-              setNotifications((prev) => [
-                msg.data!,
-                ...prev.filter((n) => n.id !== msg.data!.id),
-              ]);
-              setUnreadCount((c) => c + 1);
+      void resolveWsUrl("/api/collaboration/ws")
+        .then((path) => {
+          if (cancelled) return;
+          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          const target = path.startsWith("ws")
+            ? path
+            : `${proto}//${window.location.host}${path}`;
+          socket = new WebSocket(target);
+          socket.onmessage = (event) => {
+            try {
+              const msg = JSON.parse(event.data as string) as {
+                type?: string;
+                data?: CollaborationNotification;
+              };
+              if (msg.type?.startsWith("collaboration:") && msg.data) {
+                setNotifications((prev) => [
+                  msg.data!,
+                  ...prev.filter((n) => n.id !== msg.data!.id),
+                ]);
+                setUnreadCount((c) => c + 1);
+              }
+            } catch {
+              // ignore malformed frames
             }
-          } catch {
-            // ignore malformed frames
-          }
-        };
-      } catch {
-        // WebSocket optional; 30s poll remains active
-      }
+          };
+        })
+        .catch(() => {
+          // WebSocket optional; 30s poll remains active
+        });
     }
 
     return () => {
+      cancelled = true;
       clearInterval(timer);
       socket?.close();
     };
