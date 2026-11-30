@@ -40,6 +40,7 @@ import {
   type Translate,
 } from "@/components/space/learning/format";
 import { PathTitle } from "@/components/space/learning/PathTitle";
+import { ShareWithCollaboratorButton } from "@/components/collaboration/ShareWithCollaboratorButton";
 import { MasteryPathCrumb } from "@/components/layout/instance-crumbs";
 import { ReviewTrail } from "@/components/space/learning/ReviewTrail";
 import { SessionCamp } from "@/components/space/learning/SessionCamp";
@@ -449,6 +450,13 @@ export default function MasteryTopicPage() {
           </Link>
           {/* The goal's own actions go up to the page bar, top right. */}
           <PageBarSlot name="actions" className="ml-auto flex items-center gap-1">
+            {topic ? (
+              <ShareWithCollaboratorButton
+                itemType="mastery_path"
+                itemId={pathId}
+                itemName={topicDisplayName(topic, t as Translate)}
+              />
+            ) : null}
             <button
               type="button"
               onClick={(event) => openEditor(event.currentTarget)}

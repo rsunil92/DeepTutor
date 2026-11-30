@@ -2324,6 +2324,43 @@ async def update_ui_settings(update: UISettingsUpdate):
     return load_ui_settings()
 
 
+def _wipe_all_app_data() -> None:
+    """Erase all user/system runtime data (chats, learning, KBs, connections, auth, etc.)."""
+    import shutil
+
+    from deeptutor.multi_user.paths import ADMIN_WORKSPACE_ROOT
+    from deeptutor.services.embedding.client import reset_embedding_client
+    from deeptutor.services.llm.client import reset_llm_client
+    from deeptutor.services.setup import init_user_directories
+
+    data_root = ADMIN_WORKSPACE_ROOT
+    if data_root.exists():
+        for entry in list(data_root.iterdir()):
+            if entry.name == "user":
+                for child in list(entry.iterdir()):
+                    if child.name == "settings":
+                        continue
+                    try:
+                        if child.is_dir():
+                            shutil.rmtree(child, ignore_errors=True)
+                        else:
+                            child.unlink(missing_ok=True)
+                    except Exception:
+                        logger.warning("Failed to remove %s during reset", child, exc_info=True)
+            else:
+                try:
+                    if entry.is_dir():
+                        shutil.rmtree(entry, ignore_errors=True)
+                    else:
+                        entry.unlink(missing_ok=True)
+                except Exception:
+                    logger.warning("Failed to remove %s during reset", entry, exc_info=True)
+
+    reset_llm_client()
+    reset_embedding_client()
+    init_user_directories()
+
+
 @router.post("/reset")
 async def reset_settings():
     _require_settings_admin()
@@ -2337,6 +2374,7 @@ async def reset_settings():
     reset_video_learning_settings()
     get_settings_draft_service().clear()
     save_ui_settings(DEFAULT_UI_SETTINGS)
+    _wipe_all_app_data()
     return {"ui": DEFAULT_UI_SETTINGS, "restart_required": True}
 
 

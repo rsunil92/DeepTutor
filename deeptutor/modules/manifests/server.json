@@ -56,6 +56,17 @@
       "order": 566
     },
     {
+      "reference": "deeptutor.api.routers.collaboration:router",
+      "options": {
+        "prefix": "/api/collaboration",
+        "tags": [
+          "collaboration"
+        ]
+      },
+      "auth": "authenticated",
+      "order": 580
+    },
+    {
       "reference": "deeptutor.api.routers.file_preview:router",
       "options": {
         "prefix": "/api/file-preview",

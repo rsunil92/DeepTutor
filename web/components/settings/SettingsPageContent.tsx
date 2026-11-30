@@ -70,6 +70,12 @@ const Guardian = dynamic(
     loading,
   },
 );
+const Collaboration = dynamic(
+  () => import("@/features/settings/sections/CollaborationSettingsSection"),
+  {
+    loading,
+  },
+);
 const Connections = dynamic(
   () =>
     import("@/features/settings/sections/models/ConnectionsSettingsSection"),
@@ -183,6 +189,7 @@ const PAGES: Record<string, React.ComponentType> = {
   memory: Memory,
   about: About,
   "learner-profile": Learner,
+  collaboration: Collaboration,
   guardian: Guardian,
   connections: Connections,
   llm: Llm,

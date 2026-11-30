@@ -3,6 +3,7 @@
 import { KnowledgeBaseCrumb } from "@/components/layout/instance-crumbs";
 import Tooltip from "@/shared/ui/Tooltip";
 import { knowledgeBaseRef } from "@/lib/knowledge-helpers";
+import { ShareWithCollaboratorButton } from "@/components/collaboration/ShareWithCollaboratorButton";
 import type { EmbeddingModelSelection } from "@/features/knowledge/model/types";
 
 import { useState } from "react";
@@ -261,7 +262,13 @@ export default function KnowledgeBaseDetail({
               <LightRagEmbeddingWarning kb={kb} />
             </div>
           </div>
-          {canRetry && (
+          <div className="flex items-center gap-2">
+            <ShareWithCollaboratorButton
+              itemType="knowledge_base"
+              itemId={knowledgeBaseRef(kb)}
+              itemName={kb.name}
+            />
+            {canRetry && (
             <Tooltip label={t(
                 "Retry indexing from the documents already stored in this knowledge base.",
               )} side="top">
@@ -286,6 +293,7 @@ export default function KnowledgeBaseDetail({
               </button>
             </Tooltip>
           )}
+          </div>
         </div>
 
         {/* Section nav */}

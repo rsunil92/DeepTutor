@@ -11,6 +11,7 @@ import { reconcileUnread } from "@/lib/session-unread";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { AdminLink } from "@/components/auth/AdminLink";
 import { ProfileLink } from "@/components/auth/ProfileLink";
+import { NotificationBell } from "@/components/collaboration/NotificationBell";
 import { useChatStateAdapter } from "@/features/chat/ChatStateAdapter";
 import {
   deleteSession,
@@ -243,6 +244,7 @@ export default function WorkspaceSidebar() {
       onOrganizeSession={handleOrganizeSession}
       footerSlot={(collapsed) => (
         <>
+          <NotificationBell collapsed={collapsed} />
           <ProfileLink collapsed={collapsed} />
           <AdminLink collapsed={collapsed} />
           <LogoutButton collapsed={collapsed} />

@@ -92,8 +92,12 @@ export default function SettingsOverview() {
             status: response.status,
           }),
         );
+      if (typeof window !== "undefined") {
+        window.localStorage.clear();
+        window.sessionStorage.clear();
+      }
       writeStoredUiLayout(DEFAULT_UI_LAYOUT);
-      window.location.reload();
+      window.location.href = "/";
     } catch (error) {
       setResetDialogOpen(false);
       setResetError(
@@ -239,7 +243,7 @@ export default function SettingsOverview() {
           <div className="space-y-3">
             <p className="text-[13px] leading-relaxed text-[var(--muted-foreground)]">
               {t(
-                "This removes configured models and provider credentials. Accounts, conversations, knowledge bases, and uploaded files are preserved. Deployment environment variables are not changed; some settings may require restarting Astitvam.",
+                "This resets the entire app to a fresh state, removing all connections, chats, learning progress, knowledge bases, collaborations, accounts, and saved configurations.",
               )}
             </p>
             {resetError && (
@@ -267,7 +271,7 @@ export default function SettingsOverview() {
             onCancel={() => setResetDialogOpen(false)}
           >
             {t(
-              "All saved configuration, model profiles, provider credentials, and unapplied settings drafts will be cleared. Your account and learning data will remain. This cannot be undone.",
+              "All connections, chats, learning data, knowledge bases, collaborations, accounts, and saved configurations will be permanently deleted. This cannot be undone.",
             )}
           </ConfirmDialog>
         </SettingSection>

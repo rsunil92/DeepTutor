@@ -130,6 +130,7 @@ import {
   isConfirmedResearchFollowup,
   researchFollowupStatus,
 } from "@/lib/deep-research-report";
+import { ShareWithCollaboratorButton } from "@/components/collaboration/ShareWithCollaboratorButton";
 
 const MathAnimatorViewer = dynamic(
   () => import("@/components/math-animator/MathAnimatorViewer"),
@@ -1203,14 +1204,25 @@ export const AssistantMessage = memo(function AssistantMessage({
             status={outlineStatus}
           />
           {showResearchBody ? (
-            <AssistantResponse
-              content={msg.content}
-              language={turnLanguage}
-              isStreaming={isStreaming}
-              readingMaterialId={readingMaterialId}
-              readingMaterialRevision={readingMaterialRevision}
-              events={events}
-            />
+            <>
+              <AssistantResponse
+                content={msg.content}
+                language={turnLanguage}
+                isStreaming={isStreaming}
+                readingMaterialId={readingMaterialId}
+                readingMaterialRevision={readingMaterialRevision}
+                events={events}
+              />
+              {!isStreaming && outlinePreview.topic ? (
+                <div className="mt-2 flex justify-end">
+                  <ShareWithCollaboratorButton
+                    itemType="research_report"
+                    itemId={String(msg.id || outlinePreview.topic)}
+                    itemName={outlinePreview.topic}
+                  />
+                </div>
+              ) : null}
+            </>
           ) : null}
         </>
       ) : mathAnimatorResult ? (

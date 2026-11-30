@@ -9,6 +9,7 @@ import { LayoutSidebarShell } from "@/features/ui-layout/slots";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { AdminLink } from "@/components/auth/AdminLink";
 import { ProfileLink } from "@/components/auth/ProfileLink";
+import { NotificationBell } from "@/components/collaboration/NotificationBell";
 import { useAppShell } from "@/context/AppShellContext";
 import {
   deleteSession,
@@ -153,6 +154,7 @@ export default function UtilitySidebar() {
       onOrganizeSession={handleOrganizeSession}
       footerSlot={(collapsed) => (
         <>
+          <NotificationBell collapsed={collapsed} />
           <ProfileLink collapsed={collapsed} />
           <AdminLink collapsed={collapsed} />
           <LogoutButton collapsed={collapsed} />

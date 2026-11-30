@@ -52,7 +52,7 @@ it("requires confirmation and reports a failed configuration reset", async () =>
     screen.getByRole("button", { name: "Reset all configurations" }),
   );
   expect(screen.getByRole("alertdialog")).toHaveTextContent(
-    "Your account and learning data will remain.",
+    "All connections, chats, learning data, knowledge bases, collaborations, accounts, and saved configurations will be permanently deleted.",
   );
 
   fireEvent.click(

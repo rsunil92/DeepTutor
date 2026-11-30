@@ -26,6 +26,7 @@ import {
   Sparkles,
   ChartNoAxesCombined,
   UserRound,
+  Users,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -433,6 +434,13 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     blurb: "Adjust age, grade, and explanation preferences.",
     icon: UserRound,
     href: "/settings#learner-profile",
+  },
+  {
+    key: "collaboration",
+    label: "Collaboration",
+    blurb: "Connect with other learners, share research and track progress together",
+    icon: Users,
+    href: "/settings/collaboration",
   },
   {
     key: "guardian",
