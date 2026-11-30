@@ -258,10 +258,11 @@ function tableReasoningEffortOptions(
 }
 
 export function reasoningEffortOptionsFromSupportedLevels(
-  values: readonly string[],
+  values: readonly string[] | null | undefined,
 ): ReasoningEffortOption[] {
+  const list = Array.isArray(values) ? values : [];
   const supported = [
-    ...new Set(values.map((value) => value.trim()).filter(Boolean)),
+    ...new Set(list.map((value) => value.trim()).filter(Boolean)),
   ];
   return options(supported, "");
 }
@@ -285,7 +286,7 @@ export function setModelReasoningEffort(
 export interface ReasoningEffortModelOption {
   provider?: string | null;
   model?: string | null;
-  supported_reasoning_efforts?: string[];
+  supported_reasoning_efforts?: string[] | null;
   declared_reasoning?: boolean | null;
 }
 
@@ -304,7 +305,7 @@ export function supportedReasoningEffortValues(
 ): string[] {
   if (!option) return [];
   const offered =
-    option.supported_reasoning_efforts !== undefined
+    Array.isArray(option.supported_reasoning_efforts)
       ? reasoningEffortOptionsFromSupportedLevels(
           option.supported_reasoning_efforts,
         )
