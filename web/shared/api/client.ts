@@ -13,8 +13,39 @@ export function apiUrl(path: string): string {
   return scopedUrl(path);
 }
 
+function externalWsOrigin(): string | null {
+  if (typeof window === "undefined") return null;
+  const raw = (
+    process.env.NEXT_PUBLIC_API_BASE_EXTERNAL ||
+    process.env.NEXT_PUBLIC_API_BASE ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    const isLocalTarget =
+      parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+    const isLocalBrowser =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+    // Next.js / Vercel cannot proxy WebSocket upgrades across origins, so
+    // connect directly to the configured backend WebSocket origin.
+    if ((!isLocalTarget || !isLocalBrowser) && parsed.origin !== window.location.origin) {
+      const proto = parsed.protocol === "https:" ? "wss:" : "ws:";
+      return `${proto}//${parsed.host}`;
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return null;
+}
+
 export function wsUrl(path: string): string {
-  return scopedUrl(path);
+  const scoped = scopedUrl(path);
+  const origin = externalWsOrigin();
+  return origin ? `${origin}${scoped}` : scoped;
 }
 
 export function parseAuthEnabled(raw: string | undefined): boolean {
