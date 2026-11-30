@@ -13,7 +13,7 @@ export function apiUrl(path: string): string {
   return scopedUrl(path);
 }
 
-function externalWsOrigin(): string | null {
+function externalApiOrigin(): string | null {
   if (typeof window === "undefined") return null;
   const raw = (
     process.env.NEXT_PUBLIC_API_BASE_EXTERNAL ||
@@ -30,16 +30,25 @@ function externalWsOrigin(): string | null {
     const isLocalBrowser =
       window.location.hostname === "localhost" ||
       window.location.hostname === "127.0.0.1";
-    // Next.js / Vercel cannot proxy WebSocket upgrades across origins, so
-    // connect directly to the configured backend WebSocket origin.
     if ((!isLocalTarget || !isLocalBrowser) && parsed.origin !== window.location.origin) {
-      const proto = parsed.protocol === "https:" ? "wss:" : "ws:";
-      return `${proto}//${parsed.host}`;
+      return parsed.origin;
     }
   } catch {
     // ignore invalid URL
   }
   return null;
+}
+
+function externalWsOrigin(): string | null {
+  const origin = externalApiOrigin();
+  if (!origin) return null;
+  try {
+    const parsed = new URL(origin);
+    const proto = parsed.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${parsed.host}`;
+  } catch {
+    return null;
+  }
 }
 
 export function hasExternalWsOrigin(): boolean {
@@ -55,25 +64,29 @@ export function wsUrl(path: string): string {
 
 let cachedWsToken: string | null = null;
 
+async function getCrossOriginAuthToken(): Promise<string> {
+  if (cachedWsToken) return cachedWsToken;
+  try {
+    const res = await fetch(scopedUrl("/api/auth/ws-token"), {
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { token?: string };
+      cachedWsToken = data.token || "";
+    }
+  } catch {
+    // ignore
+  }
+  return cachedWsToken || "";
+}
+
 export async function resolveWsUrl(path: string): Promise<string> {
   const base = wsUrl(path);
   if (!hasExternalWsOrigin()) return base;
-  try {
-    if (!cachedWsToken) {
-      const res = await apiFetch(apiUrl("/api/auth/ws-token"), {
-        skipAuthRedirect: true,
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { token?: string };
-        cachedWsToken = data.token || "";
-      }
-    }
-    if (cachedWsToken) {
-      const sep = base.includes("?") ? "&" : "?";
-      return `${base}${sep}token=${encodeURIComponent(cachedWsToken)}`;
-    }
-  } catch {
-    // fall back to unauthenticated URL if token fetch fails
+  const token = await getCrossOriginAuthToken();
+  if (token) {
+    const sep = base.includes("?") ? "&" : "?";
+    return `${base}${sep}token=${encodeURIComponent(token)}`;
   }
   return base;
 }
@@ -91,9 +104,27 @@ export async function apiFetch(
   init?: RequestInit & { skipAuthRedirect?: boolean },
 ): Promise<Response> {
   const { skipAuthRedirect, ...fetchInit } = init ?? {};
-  const scopedInput = typeof input === "string" ? scopedUrl(input)
-    : input instanceof URL ? new URL(scopedUrl(input.toString()))
-    : new Request(scopedUrl(input.url), input);
+  const extOrigin =
+    typeof FormData !== "undefined" && fetchInit.body instanceof FormData
+      ? externalApiOrigin()
+      : null;
+
+  let scopedInput: RequestInfo | URL;
+  if (extOrigin && typeof input === "string" && input.startsWith("/")) {
+    scopedInput = `${extOrigin}${scopedUrl(input)}`;
+    const token = await getCrossOriginAuthToken();
+    if (token) {
+      const headers = new Headers(fetchInit.headers);
+      if (!headers.has("Authorization")) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
+      fetchInit.headers = headers;
+    }
+  } else {
+    scopedInput = typeof input === "string" ? scopedUrl(input)
+      : input instanceof URL ? new URL(scopedUrl(input.toString()))
+      : new Request(scopedUrl(input.url), input);
+  }
   const response = await fetch(scopedInput, { credentials: "include", ...fetchInit });
 
   if (
