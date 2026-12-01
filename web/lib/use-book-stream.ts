@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { wsUrl } from "@/lib/api";
+import { resolveWsUrl } from "@/lib/api";
 import type { BookWsEvent } from "@/lib/book-ws-operation";
 
 const BOOK_WS_PATH = "/ws/books";
@@ -44,66 +44,69 @@ export function useBookStream(
     const connect = () => {
       if (disposed) return;
 
-      let next: WebSocket;
-      try {
-        next = new WebSocket(wsUrl(BOOK_WS_PATH));
-      } catch {
-        scheduleReconnect();
-        return;
-      }
-      socket = next;
+      void resolveWsUrl(BOOK_WS_PATH)
+        .then((url) => {
+          if (disposed) return;
 
-      next.onopen = () => {
-        retry = 0;
-        try {
-          next.send(
-            JSON.stringify({
-              type: "subscribe",
-              book_id: bookId,
-              after_seq: cursor,
-            }),
-          );
-        } catch {
-          // The close handler will schedule a reconnect.
-        }
-      };
-
-      next.onmessage = (message: MessageEvent<string>) => {
-        let event: BookWsEvent;
-        try {
-          event = JSON.parse(message.data) as BookWsEvent;
-        } catch {
-          return;
-        }
-        if (event.type === "subscribed") {
-          const ack = event as BookWsEvent & {
-            latest_seq?: number;
-            reset?: boolean;
-          };
-          if (ack.reset) {
-            // The server replays from the beginning when its in-memory stream
-            // was recreated. Reset locally before those replayed events arrive;
-            // using latest_seq here would incorrectly discard the replay.
-            cursor = 0;
-            handlerRef.current({ type: "__reset" } as BookWsEvent);
+          let next: WebSocket;
+          try {
+            next = new WebSocket(url);
+          } catch {
+            scheduleReconnect();
+            return;
           }
-          return;
-        }
-        const seq = Number((event as BookWsEvent & { seq?: number }).seq);
-        if (Number.isFinite(seq) && seq > 0) {
-          if (seq <= cursor) return;
-          cursor = seq;
-        }
-        handlerRef.current(event);
-      };
+          socket = next;
 
-      next.onclose = () => {
-        socket = null;
-        scheduleReconnect();
-      };
+          next.onopen = () => {
+            retry = 0;
+            try {
+              next.send(
+                JSON.stringify({
+                  type: "subscribe",
+                  book_id: bookId,
+                  after_seq: cursor,
+                }),
+              );
+            } catch {
+              // The close handler will schedule a reconnect.
+            }
+          };
 
-      // `onclose` always follows `onerror`, so reconnection is handled there.
-      next.onerror = () => {};
+          next.onmessage = (message: MessageEvent<string>) => {
+            let event: BookWsEvent;
+            try {
+              event = JSON.parse(message.data) as BookWsEvent;
+            } catch {
+              return;
+            }
+            if (event.type === "subscribed") {
+              const ack = event as BookWsEvent & {
+                latest_seq?: number;
+                reset?: boolean;
+              };
+              if (ack.reset) {
+                cursor = 0;
+                handlerRef.current({ type: "__reset" } as BookWsEvent);
+              }
+              return;
+            }
+            const seq = Number((event as BookWsEvent & { seq?: number }).seq);
+            if (Number.isFinite(seq) && seq > 0) {
+              if (seq <= cursor) return;
+              cursor = seq;
+            }
+            handlerRef.current(event);
+          };
+
+          next.onclose = () => {
+            socket = null;
+            scheduleReconnect();
+          };
+          next.onerror = () => {};
+        })
+        .catch(() => {
+          scheduleReconnect();
+        });
     };
 
     const scheduleReconnect = () => {
