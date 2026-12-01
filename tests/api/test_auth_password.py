@@ -64,12 +64,12 @@ def test_change_password_success(alice) -> None:
 
     resp = client.put(
         "/profile/password",
-        json={"current_password": "oldpassword", "new_password": "brand-new-pass"},
+        json={"current_password": "oldpassword", "new_password": "brand-new-pass1"},
     )
 
     assert resp.status_code == 200
     assert resp.json() == {"ok": True}
-    assert alice["alice"]["hash"] == "HASH_OF_brand-new-pass"
+    assert alice["alice"]["hash"] == "HASH_OF_brand-new-pass1"
 
 
 def test_change_password_rejects_wrong_current(alice) -> None:
@@ -84,7 +84,7 @@ def test_change_password_rejects_wrong_current(alice) -> None:
 
     resp = client.put(
         "/profile/password",
-        json={"current_password": "guess", "new_password": "brand-new-pass"},
+        json={"current_password": "guess", "new_password": "brand-new-pass1"},
     )
 
     assert resp.status_code == 400
@@ -104,7 +104,7 @@ def test_change_password_rejects_identical(alice) -> None:
 
     resp = client.put(
         "/profile/password",
-        json={"current_password": "oldpassword", "new_password": "oldpassword"},
+        json={"current_password": "oldpassword1", "new_password": "oldpassword1"},
     )
 
     assert resp.status_code == 400
@@ -140,11 +140,11 @@ def test_admin_reset_password(alice) -> None:
     )
 
     with TestClient(app) as client:
-        resp = client.put("/users/alice/password", json={"new_password": "reset-by-admin"})
+        resp = client.put("/users/alice/password", json={"new_password": "reset-by-admin1"})
 
     assert resp.status_code == 200
     assert resp.json()["username"] == "alice"
-    assert alice["alice"]["hash"] == "HASH_OF_reset-by-admin"
+    assert alice["alice"]["hash"] == "HASH_OF_reset-by-admin1"
 
 
 def test_admin_reset_unknown_user(alice) -> None:
@@ -159,7 +159,7 @@ def test_admin_reset_unknown_user(alice) -> None:
     )
 
     with TestClient(app) as client:
-        resp = client.put("/users/nobody/password", json={"new_password": "reset-by-admin"})
+        resp = client.put("/users/nobody/password", json={"new_password": "reset-by-admin1"})
 
     assert resp.status_code == 404
 
@@ -183,7 +183,7 @@ def test_change_password_clears_the_initial_password_flag(alice, monkeypatch) ->
 
     resp = client.put(
         "/profile/password",
-        json={"current_password": "oldpassword", "new_password": "brand-new-pass"},
+        json={"current_password": "oldpassword", "new_password": "brand-new-pass1"},
     )
 
     assert resp.status_code == 200
@@ -207,7 +207,7 @@ def test_failed_change_leaves_the_flag_alone(alice, monkeypatch) -> None:
     )
     resp = client.put(
         "/profile/password",
-        json={"current_password": "wrong", "new_password": "brand-new-pass"},
+        json={"current_password": "wrong", "new_password": "brand-new-pass1"},
     )
 
     assert resp.status_code == 400
@@ -226,7 +226,7 @@ def test_password_endpoints_reject_pocketbase(alice, monkeypatch, admin):
     )
     response = client.put(
         path.replace("{username}", "alice"),
-        json={"current_password": "oldpassword", "new_password": "new-password"},
+        json={"current_password": "oldpassword", "new_password": "new-password1"},
     )
     assert response.status_code == 400
     assert alice["alice"]["hash"] == "HASH_OF_oldpassword"
@@ -246,7 +246,7 @@ def test_admin_reset_sets_temporary_password_flag(alice, monkeypatch):
         "password",
         TokenPayload(username="root", role="admin", user_id="u0"),
     )
-    response = client.put("/users/alice/password", json={"new_password": "new-password"})
+    response = client.put("/users/alice/password", json={"new_password": "new-password1"})
     assert response.status_code == 200
     assert calls == [("alice", True)]
 

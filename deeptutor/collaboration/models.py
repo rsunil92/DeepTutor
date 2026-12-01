@@ -62,6 +62,7 @@ class SharedItem(BaseModel):
     item_name: str
     shared_at: float = Field(default_factory=time.time)
     revoked: bool = False
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class CollaborationNotification(BaseModel):

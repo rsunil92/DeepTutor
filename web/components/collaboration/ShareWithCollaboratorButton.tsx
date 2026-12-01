@@ -16,6 +16,7 @@ interface ShareWithCollaboratorButtonProps {
   itemType: ItemType;
   itemId: string;
   itemName: string;
+  metadata?: Record<string, unknown>;
   size?: "sm" | "md";
   className?: string;
 }
@@ -24,6 +25,7 @@ export function ShareWithCollaboratorButton({
   itemType,
   itemId,
   itemName,
+  metadata,
   size = "sm",
   className = "",
 }: ShareWithCollaboratorButtonProps) {
@@ -82,6 +84,7 @@ export function ShareWithCollaboratorButton({
         item_type: itemType,
         item_id: itemId,
         item_name: itemName,
+        ...(metadata ? { metadata } : {}),
       });
       setSharedWith((prev) => new Set(prev).add(collabId));
     } catch (err) {

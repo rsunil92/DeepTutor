@@ -47,6 +47,19 @@ export interface SharedItem {
   item_name: string;
   shared_at: number;
   revoked: boolean;
+  metadata?: Record<string, unknown>;
+}
+
+export interface SharedItemPreview {
+  id: string;
+  item_type: ItemType;
+  item_name: string;
+  shared_by: string;
+  content?: string;
+  mastery_pct?: number;
+  stage?: string;
+  modules?: Array<{ name: string; objective?: string; points?: string[] }>;
+  files?: Array<{ name: string; size: number }>;
 }
 
 export interface CollaborationNotification {
@@ -155,7 +168,12 @@ export async function removeCollaboration(collabId: string): Promise<void> {
 
 export async function shareItem(
   collabId: string,
-  payload: { item_type: ItemType; item_id: string; item_name: string },
+  payload: {
+    item_type: ItemType;
+    item_id: string;
+    item_name: string;
+    metadata?: Record<string, unknown>;
+  },
 ): Promise<SharedItem> {
   const res = await apiFetch(
     apiUrl(`/api/collaboration/${encodeURIComponent(collabId)}/share`),
@@ -186,6 +204,18 @@ export async function listSharedItems(collabId: string): Promise<SharedItem[]> {
     apiUrl(`/api/collaboration/${encodeURIComponent(collabId)}/shared`),
   );
   return readJsonOrThrow<SharedItem[]>(res);
+}
+
+export async function previewSharedItem(
+  collabId: string,
+  itemId: string,
+): Promise<SharedItemPreview> {
+  const res = await apiFetch(
+    apiUrl(
+      `/api/collaboration/${encodeURIComponent(collabId)}/shared/${encodeURIComponent(itemId)}/preview`,
+    ),
+  );
+  return readJsonOrThrow<SharedItemPreview>(res);
 }
 
 export async function getCollaboratorDashboard(

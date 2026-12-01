@@ -30,6 +30,7 @@ class ShareItemPayload(BaseModel):
     item_type: Literal["knowledge_base", "research_report", "mastery_path"]
     item_id: str = Field(min_length=1, max_length=256)
     item_name: str = Field(min_length=1, max_length=256)
+    metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class SyncPreferencePayload(BaseModel):
@@ -137,6 +138,7 @@ async def share_item(collab_id: str, body: ShareItemPayload) -> dict[str, Any]:
             item_type=body.item_type,
             item_id=body.item_id,
             item_name=body.item_name,
+            metadata=body.metadata,
         )
         return item.model_dump()
     except ValueError as exc:
@@ -162,6 +164,17 @@ async def list_shared_items(collab_id: str) -> list[dict[str, Any]]:
         return service.list_shared(collab_id, user.id)
     except (ValueError, PermissionError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{collab_id}/shared/{item_id}/preview")
+async def preview_shared_item(collab_id: str, item_id: str) -> dict[str, Any]:
+    user = get_current_user()
+    try:
+        return service.get_shared_item_preview(collab_id, item_id, user.id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
 
 # ---------------------------------------------------------------------------

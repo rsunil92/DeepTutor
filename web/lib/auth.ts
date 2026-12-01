@@ -1,6 +1,6 @@
 import { invalidateClientCache } from "./client-cache";
 import { browserStorage } from "@/shared/storage";
-import { apiFetch, apiUrl, setRuntimeAuthEnabled } from "@/lib/api";
+import { apiFetch, apiUrl, clearCrossOriginAuthToken, setRuntimeAuthEnabled } from "@/lib/api";
 import { updateRecoveryPrincipal } from "@/lib/recovery-principal";
 
 // Auth state is resolved at runtime from the backend (`/api/auth/status`),
@@ -130,6 +130,7 @@ export async function login(
     });
 
     if (res.ok) {
+      clearCrossOriginAuthToken();
       const data = (await res.json().catch(() => ({}))) as {
         must_change_password?: boolean;
       };
@@ -212,6 +213,7 @@ export async function checkIsFirstUser(): Promise<boolean> {
  * POST to the logout endpoint to clear the session cookie.
  */
 export async function logout(): Promise<void> {
+  clearCrossOriginAuthToken();
   invalidateAuthStatusCache();
   try {
     await apiFetch(apiUrl("/api/auth/logout"), {

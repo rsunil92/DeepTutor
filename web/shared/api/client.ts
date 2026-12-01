@@ -64,6 +64,10 @@ export function wsUrl(path: string): string {
 
 let cachedWsToken: string | null = null;
 
+export function clearCrossOriginAuthToken(): void {
+  cachedWsToken = null;
+}
+
 async function getCrossOriginAuthToken(): Promise<string> {
   if (cachedWsToken) return cachedWsToken;
   try {
@@ -133,6 +137,7 @@ export async function apiFetch(
     !skipAuthRedirect &&
     typeof window !== "undefined"
   ) {
+    clearCrossOriginAuthToken();
     window.location.href = loginHref(browserReturnPath(window.location));
     return new Promise(() => {});
   }

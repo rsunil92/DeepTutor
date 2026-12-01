@@ -1219,6 +1219,7 @@ export const AssistantMessage = memo(function AssistantMessage({
                     itemType="research_report"
                     itemId={String(msg.id || outlinePreview.topic)}
                     itemName={outlinePreview.topic}
+                    metadata={{ content: msg.content }}
                   />
                 </div>
               ) : null}

@@ -224,6 +224,7 @@ def share_item(
     item_type: str,
     item_id: str,
     item_name: str,
+    metadata: dict | None = None,
 ) -> SharedItem:
     """Share a KB, research report, or mastery path with a collaborator."""
     collab = store.get_collaboration(collab_id)
@@ -239,6 +240,7 @@ def share_item(
         item_type=item_type,
         item_id=item_id,
         item_name=item_name,
+        metadata=metadata or {},
     )
     store.save_shared_item(item)
 
@@ -300,49 +302,157 @@ def get_collaborator_dashboard(collab_id: str, user_id: str) -> LearningDashboar
     return dashboard
 
 
-def _build_dashboard(user_id: str, username: str) -> LearningDashboard:
-    """Aggregate learning data from mastery paths for a user."""
+def _learning_store_for_user(user_id: str):
+    """Return a LearningStore for ``user_id`` if their learning workspace exists."""
+    from deeptutor.learning.migration import prepare_mastery_v2_root
+    from deeptutor.learning.storage import LearningStore
+    from deeptutor.multi_user.paths import get_path_service_for_scope, scope_for_user
+
+    user_info = _user_record(user_id)
+    is_admin = bool(user_info and user_info.role == "admin")
+    scope = scope_for_user(user_id, is_admin=is_admin)
+    path_service = get_path_service_for_scope(scope)
+    learning_root = path_service.get_workspace_dir() / "learning"
+    if not learning_root.exists():
+        return None
+    v2_root = prepare_mastery_v2_root(learning_root)
+    return LearningStore(root=v2_root)
+
+
+def get_shared_item_preview(collab_id: str, item_id: str, user_id: str) -> dict:
+    """Return a read-only preview of a shared item from the sharer's workspace."""
+    collab = store.get_collaboration(collab_id)
+    if collab is None:
+        raise ValueError("Collaboration not found.")
+    if user_id not in (collab.user_a_id, collab.user_b_id):
+        raise PermissionError("You are not part of this collaboration.")
+
+    shared_items = store.list_shared_items(collab_id)
+    item = next((i for i in shared_items if i.id == item_id), None)
+    if item is None:
+        raise ValueError("Shared item not found.")
+
+    sharer_id = item.shared_by_user_id
+    sharer_info = _user_record(sharer_id)
+    is_sharer_admin = bool(sharer_info and sharer_info.role == "admin")
+
+    if item.item_type == "research_report":
+        return {
+            "id": item.id,
+            "item_type": item.item_type,
+            "item_name": item.item_name,
+            "shared_by": sharer_info.username if sharer_info else sharer_id,
+            "content": str(item.metadata.get("content") or ""),
+        }
+
+    if item.item_type == "mastery_path":
+        modules_out: list[dict] = []
+        mastery_pct = 0.0
+        stage = ""
+        try:
+            learning_store = _learning_store_for_user(sharer_id)
+            if learning_store is not None:
+                for progress, topic, _sessions, _interaction in learning_store.list_topic_snapshots(status="active"):
+                    if topic.path_id == item.item_id or progress.name == item.item_name:
+                        vals = list(progress.mastery_levels.values())
+                        mastery_pct = round((sum(vals) / len(vals) * 100) if vals else 0.0, 1)
+                        stage = str(getattr(progress.current_stage, "value", progress.current_stage))
+                        for mod in progress.modules:
+                            modules_out.append({
+                                "name": mod.name,
+                                "objective": mod.objective,
+                                "points": [kp.name for kp in mod.knowledge_points],
+                            })
+                        break
+        except Exception:
+            logger.debug("Could not preview shared mastery path %s", item.item_id, exc_info=True)
+        return {
+            "id": item.id,
+            "item_type": item.item_type,
+            "item_name": item.item_name,
+            "shared_by": sharer_info.username if sharer_info else sharer_id,
+            "mastery_pct": mastery_pct,
+            "stage": stage,
+            "modules": modules_out,
+        }
+
+    # knowledge_base: list files from the sharer's KB directory
+    files_out: list[dict] = []
     try:
         from deeptutor.multi_user.paths import get_path_service_for_scope, scope_for_user
 
-        scope = scope_for_user(user_id)
+        scope = scope_for_user(sharer_id, is_admin=is_sharer_admin)
         path_service = get_path_service_for_scope(scope)
-        topics = path_service.list_topics() if hasattr(path_service, "list_topics") else []
+        kb_dir = path_service.get_kb_base_dir() / item.item_id
+        raw_dir = kb_dir / "raw"
+        target_dir = raw_dir if raw_dir.is_dir() else kb_dir
+        if target_dir.is_dir():
+            for p in sorted(target_dir.rglob("*")):
+                if p.is_file() and not p.name.startswith("."):
+                    files_out.append({
+                        "name": str(p.relative_to(target_dir)),
+                        "size": p.stat().st_size,
+                    })
+    except Exception:
+        logger.debug("Could not preview shared KB %s", item.item_id, exc_info=True)
+
+    return {
+        "id": item.id,
+        "item_type": item.item_type,
+        "item_name": item.item_name,
+        "shared_by": sharer_info.username if sharer_info else sharer_id,
+        "files": files_out,
+    }
+
+
+def _build_dashboard(user_id: str, username: str) -> LearningDashboard:
+    """Aggregate learning data from mastery paths for a user."""
+    snapshots = []
+    try:
+        learning_store = _learning_store_for_user(user_id)
+        if learning_store is not None:
+            snapshots = learning_store.list_topic_snapshots(status="active")
     except Exception:
         logger.debug("Could not load mastery paths for user %s", user_id, exc_info=True)
-        topics = []
 
     total_mastery = 0.0
     total_paths = 0
     completed = 0
     total_time = 0.0
+    last_active: float | None = None
     module_breakdown = []
     recent_activity = []
 
-    for topic in topics:
+    for progress, topic, session_count, _interaction in snapshots:
         try:
-            aggregate = topic if hasattr(topic, "mastery_levels") else None
-            if aggregate is None:
-                continue
             total_paths += 1
-            mastery_vals = list(aggregate.mastery_levels.values())
-            path_mastery = sum(mastery_vals) / len(mastery_vals) if mastery_vals else 0
+            mastery_vals = list(progress.mastery_levels.values())
+            path_mastery = sum(mastery_vals) / len(mastery_vals) if mastery_vals else 0.0
             total_mastery += path_mastery
 
-            if hasattr(aggregate, "current_stage") and str(aggregate.current_stage) == "completed":
+            stage_val = str(getattr(progress.current_stage, "value", progress.current_stage))
+            if stage_val == "completed":
                 completed += 1
 
-            # Sum time from quiz attempts.
-            if hasattr(aggregate, "quiz_attempts"):
-                for attempt in aggregate.quiz_attempts:
-                    if hasattr(attempt, "timestamp"):
-                        pass  # timestamps are event points, not durations
+            # Estimate study time from quiz attempts (~2 min per attempt) + sessions (~5 min per session)
+            attempts = getattr(progress, "quiz_attempts", []) or []
+            total_time += len(attempts) * 2.0 + max(0, session_count) * 5.0
 
+            updated_at = float(getattr(progress, "updated_at", 0.0) or 0.0)
+            if updated_at and (last_active is None or updated_at > last_active):
+                last_active = updated_at
+
+            path_name = getattr(progress, "name", "") or getattr(topic, "name", "") or topic.path_id
             module_breakdown.append({
-                "path_name": getattr(aggregate, "name", "") or getattr(topic, "topic", ""),
+                "path_name": path_name,
                 "mastery_pct": round(path_mastery * 100, 1),
-                "stage": str(getattr(aggregate, "current_stage", "")),
-                "modules": len(getattr(aggregate, "modules", [])),
+                "stage": stage_val,
+                "modules": len(getattr(progress, "modules", [])),
+            })
+            recent_activity.append({
+                "path_name": path_name,
+                "stage": stage_val,
+                "updated_at": updated_at,
             })
         except Exception:
             continue
@@ -365,8 +475,8 @@ def _build_dashboard(user_id: str, username: str) -> LearningDashboard:
         active_paths=total_paths - completed,
         completed_paths=completed,
         module_breakdown=module_breakdown,
-        recent_activity=recent_activity,
-        last_active_at=time.time(),
+        recent_activity=recent_activity[:10],
+        last_active_at=last_active or time.time(),
     )
 
 
