@@ -26,7 +26,10 @@ def isolated_collab_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(
         service,
         "get_user_by_id",
-        lambda uid: next((u for u in fake_users if u["id"] == uid), None),
+        lambda uid: next(
+            ((u["username"], u) for u in fake_users if u["id"] == uid),
+            None,
+        ),
     )
     return collab_dir
 

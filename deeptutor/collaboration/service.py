@@ -30,7 +30,31 @@ def _user_record(user_id: str) -> UserRecord | None:
     info = get_user_by_id(user_id)
     if info is None:
         return None
-    return UserRecord(**info) if isinstance(info, dict) else info
+    if isinstance(info, UserRecord):
+        return info
+    if isinstance(info, tuple) and len(info) == 2:
+        username, record = info
+        data = record if isinstance(record, dict) else {}
+        return UserRecord(
+            id=str(data.get("id") or user_id),
+            username=str(username),
+            role=data.get("role", "user"),
+            created_at=str(data.get("created_at") or ""),
+            disabled=bool(data.get("disabled", False)),
+            avatar=str(data.get("avatar") or ""),
+            preset=data.get("preset", "standard"),
+        )
+    if isinstance(info, dict):
+        return UserRecord(
+            id=str(info.get("id") or user_id),
+            username=str(info.get("username") or ""),
+            role=info.get("role", "user"),
+            created_at=str(info.get("created_at") or ""),
+            disabled=bool(info.get("disabled", False)),
+            avatar=str(info.get("avatar") or ""),
+            preset=info.get("preset", "standard"),
+        )
+    return None
 
 
 # ---------------------------------------------------------------------------
