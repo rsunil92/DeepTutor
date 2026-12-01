@@ -78,11 +78,12 @@ export default function AboutSettingsPage() {
       setJob(next.job);
       setError(next.check_error || "");
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : (t("Unable to load version information.") as string),
-      );
+      const msg = cause instanceof Error ? cause.message : "";
+      if (!msg.includes("403") && !msg.toLowerCase().includes("learning account")) {
+        setError(
+          msg || (t("Unable to load version information.") as string),
+        );
+      }
     } finally {
       setLoading(false);
     }

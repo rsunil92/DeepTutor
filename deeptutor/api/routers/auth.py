@@ -682,6 +682,7 @@ _PERSONAL_PAGE_ROUTES = frozenset(
     {
         ("GET", "/api/settings/display"),
         ("GET", "/api/settings/page-customization"),
+        ("GET", "/api/settings"),
         ("PUT", "/api/settings/page-customization/chat"),
         ("PUT", "/api/settings/page-customization/learning"),
     }
