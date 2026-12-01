@@ -1,3 +1,5 @@
+import { hasExternalWsOrigin, resolveWsUrl } from "@/shared/api/client";
+
 const CONNECTING = 0;
 const OPEN = 1;
 
@@ -132,10 +134,27 @@ export class ReconnectingWebSocket {
     if (this.stopped || (this.socket && this.socket.readyState <= OPEN)) {
       return;
     }
+    if (hasExternalWsOrigin()) {
+      void resolveWsUrl(this.url)
+        .then((resolved) => {
+          if (!this.stopped) this.openWithUrl(resolved);
+        })
+        .catch(() => {
+          if (!this.stopped) this.scheduleRetry();
+        });
+      return;
+    }
+    this.openWithUrl(this.url);
+  }
+
+  private openWithUrl(targetUrl: string): void {
+    if (this.stopped || (this.socket && this.socket.readyState <= OPEN)) {
+      return;
+    }
 
     let socket: WebSocket;
     try {
-      socket = this.createSocket(this.url);
+      socket = this.createSocket(targetUrl);
     } catch (error) {
       this.handlers.onError?.(error);
       this.scheduleRetry();

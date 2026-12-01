@@ -1,4 +1,4 @@
-import { wsUrl } from "@/lib/api";
+import { resolveWsUrl } from "@/lib/api";
 
 export interface QuizJudgeImage {
   /** Base64 of the freshly-picked image (no ``data:`` prefix). */
@@ -37,7 +37,7 @@ export function startQuizJudge(
   payload: QuizJudgeRequest,
   handlers: QuizJudgeHandlers,
 ): QuizJudgeHandle {
-  const ws = new WebSocket(wsUrl("/ws/questions/judge"));
+  let ws: WebSocket | null = null;
   let buffer = "";
   let finished = false;
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -64,56 +64,66 @@ export function startQuizJudge(
       handlers.onError(message ?? "AI judge failed.");
     }
     try {
-      ws.close();
+      ws?.close();
     } catch {
       /* ignore */
     }
   };
 
-  ws.onopen = () => {
-    armIdleTimer();
-    try {
-      ws.send(JSON.stringify(payload));
-    } catch (err) {
-      finalize("error", err instanceof Error ? err.message : String(err));
-    }
-  };
+  void resolveWsUrl("/ws/questions/judge")
+    .then((url) => {
+      if (finished) return;
+      const socket = new WebSocket(url);
+      ws = socket;
 
-  ws.onmessage = (ev) => {
-    armIdleTimer();
-    let frame: { type?: string; content?: string };
-    try {
-      frame = JSON.parse(ev.data);
-    } catch {
-      return;
-    }
-    if (frame.type === "started") {
-      handlers.onStart?.();
-      return;
-    }
-    if (frame.type === "text" && typeof frame.content === "string") {
-      buffer += frame.content;
-      handlers.onChunk(frame.content);
-      return;
-    }
-    if (frame.type === "done") {
-      finalize("done");
-      return;
-    }
-    if (frame.type === "error") {
-      finalize("error", frame.content || "AI judge failed.");
-    }
-  };
+      socket.onopen = () => {
+        armIdleTimer();
+        try {
+          socket.send(JSON.stringify(payload));
+        } catch (err) {
+          finalize("error", err instanceof Error ? err.message : String(err));
+        }
+      };
 
-  ws.onerror = () => {
-    finalize("error", "AI judge connection error.");
-  };
+      socket.onmessage = (ev) => {
+        armIdleTimer();
+        let frame: { type?: string; content?: string };
+        try {
+          frame = JSON.parse(ev.data);
+        } catch {
+          return;
+        }
+        if (frame.type === "started") {
+          handlers.onStart?.();
+          return;
+        }
+        if (frame.type === "text" && typeof frame.content === "string") {
+          buffer += frame.content;
+          handlers.onChunk(frame.content);
+          return;
+        }
+        if (frame.type === "done") {
+          finalize("done");
+          return;
+        }
+        if (frame.type === "error") {
+          finalize("error", frame.content || "AI judge failed.");
+        }
+      };
 
-  ws.onclose = () => {
-    if (!finished) {
-      finalize("error", "AI judge connection closed unexpectedly.");
-    }
-  };
+      socket.onerror = () => {
+        finalize("error", "AI judge connection error.");
+      };
+
+      socket.onclose = () => {
+        if (!finished) {
+          finalize("error", "AI judge connection closed unexpectedly.");
+        }
+      };
+    })
+    .catch(() => {
+      finalize("error", "AI judge connection error.");
+    });
 
   return {
     close: () => {
@@ -122,7 +132,7 @@ export function startQuizJudge(
       }
       clearIdleTimer();
       try {
-        ws.close();
+        ws?.close();
       } catch {
         /* ignore */
       }
