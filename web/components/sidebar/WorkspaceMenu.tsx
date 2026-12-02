@@ -130,12 +130,17 @@ export function WorkspaceMenu({
           {accountSlot ? <div className="dt-menu-slot">{accountSlot}</div> : null}
           <div className="dt-menu-divider" />
           <div className="dt-menu-footer">
-            <span
-              className="min-w-0 truncate"
-              title={clientEditionLabel(process.env.NEXT_PUBLIC_APP_VERSION)}
-            >
-              {clientEditionLabel(process.env.NEXT_PUBLIC_APP_VERSION, undefined, 'short')}
-            </span>
+            <div className="min-w-0">
+              <div
+                className="truncate"
+                title={clientEditionLabel(process.env.NEXT_PUBLIC_APP_VERSION)}
+              >
+                {clientEditionLabel(process.env.NEXT_PUBLIC_APP_VERSION, undefined, 'short')}
+              </div>
+              <div className="truncate text-[10.5px] text-[var(--muted-foreground)]">
+                {t('Owned by Sunil Kumar')}
+              </div>
+            </div>
             <VersionBadge onNavigate={close} />
           </div>
         </div>

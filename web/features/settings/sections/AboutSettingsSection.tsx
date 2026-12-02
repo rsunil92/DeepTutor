@@ -300,6 +300,14 @@ export default function AboutSettingsPage() {
             </span>
           }
         />
+        <SettingRow
+          title={t("Owner")}
+          control={
+            <span className="text-[12.5px] font-medium text-[var(--foreground)]">
+              {t("Owned by Sunil Kumar")}
+            </span>
+          }
+        />
       </SettingSection>
 
       <SettingSection
