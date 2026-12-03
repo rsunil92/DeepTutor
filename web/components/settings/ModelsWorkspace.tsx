@@ -5,12 +5,14 @@ import Tooltip from "@/shared/ui/Tooltip";
 import { stageRegistryAction, type RegistryEdit } from "@/lib/provider-registry";
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Check, CheckCircle2, CircleAlert, FlaskConical, Loader2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { apiFetch, apiUrl } from "@/shared/api/client";
 import { formatConfiguredProviderName } from "@/lib/provider-branding";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import ProviderIcon from "@/components/common/ProviderIcon";
 import {
+  cloneCatalog,
   useSettings,
   type CatalogModel,
   type CatalogProfile,
@@ -727,11 +729,177 @@ function AddModelPanel({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const { draft, connectionTargets, providers } = useSettings();
   const [custom, setCustom] = useState(false);
+  const [preTest, setPreTest] = useState<{
+    state: "running" | "success" | "failed";
+    message: string;
+    snippet?: string;
+  } | null>(null);
+  const eventSourceRef = useRef<EventSource | null>(null);
   const visible = sources.filter(source => declared(source) || (service !== "search" && custom && source.source.service_overrides?.[service === "task" ? "llm" : service]?.enabled !== false));
   const title = t(
     page === "search" ? "Add search configuration" : "Add model",
   );
+  const canPreTest =
+    Boolean(provider) &&
+    visible.some((source) => source.id === provider) &&
+    (service === "search" || Boolean(modelId.trim()));
+
+  useEffect(() => {
+    eventSourceRef.current?.close();
+    eventSourceRef.current = null;
+    setPreTest(null);
+  }, [service, provider, modelId]);
+
+  useEffect(() => {
+    return () => {
+      eventSourceRef.current?.close();
+      eventSourceRef.current = null;
+    };
+  }, []);
+
+  const runPreAddTest = async () => {
+    const source = visible.find((item) => item.id === provider);
+    if (!source) return;
+    const trimmedModel = service === "search" ? "" : modelId.trim();
+    if (service !== "search" && !trimmedModel) return;
+
+    eventSourceRef.current?.close();
+    eventSourceRef.current = null;
+
+    const tempProfileId = `${service}-pretest-profile`;
+    const tempModelId = `${service}-pretest-model`;
+    const ref = providerAdapter(source, service, connectionTargets, providers);
+    const target = providers[service]?.find((p) => p.value === ref.binding);
+    const diagnosticCatalog = cloneCatalog(draft);
+    const tempProfile: CatalogProfile = {
+      id: tempProfileId,
+      name: source.name,
+      binding: ref.binding,
+      provider: service === "search" ? ref.binding : undefined,
+      provider_ref: ref,
+      api_key: "",
+      base_url: "",
+      api_version: "",
+      models:
+        service === "search"
+          ? []
+          : [
+              {
+                id: tempModelId,
+                model: trimmedModel,
+                name: trimmedModel,
+                provider_ref: ref,
+                ...(service === "tts"
+                  ? {
+                      voice: "",
+                      response_format:
+                        voiceModelOptions(target?.voice_options, trimmedModel)
+                          ?.formats[0] || "mp3",
+                    }
+                  : {}),
+              },
+            ],
+    };
+    if (service === "search") tempProfile.display_name = source.name;
+    diagnosticCatalog.services[service].profiles.push(tempProfile);
+    if (service === "task") diagnosticCatalog.services[service].mode = "profiles";
+    diagnosticCatalog.services[service].active_profile_id = tempProfileId;
+    if (service !== "search") {
+      diagnosticCatalog.services[service].active_model_id = tempModelId;
+    }
+
+    setPreTest({ state: "running", message: t("Testing model…") });
+    let finished = false;
+    const finish = (
+      state: "success" | "failed",
+      message: string,
+      snippet?: string,
+    ) => {
+      if (finished) return;
+      finished = true;
+      eventSourceRef.current?.close();
+      eventSourceRef.current = null;
+      setPreTest((prev) => ({
+        state,
+        message,
+        snippet: snippet ?? prev?.snippet,
+      }));
+    };
+
+    try {
+      const response = await apiFetch(
+        apiUrl(`/api/settings/tests/${service}/start`),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ catalog: diagnosticCatalog }),
+        },
+      );
+      const payload = (await response.json().catch(() => ({}))) as {
+        run_id?: string;
+        detail?: string;
+      };
+      if (!response.ok || !payload.run_id) {
+        throw new Error(
+          typeof payload.detail === "string"
+            ? payload.detail
+            : t("Could not start diagnostics."),
+        );
+      }
+      const es = new EventSource(
+        apiUrl(`/api/settings/tests/${service}/${payload.run_id}/events`),
+        { withCredentials: true },
+      );
+      eventSourceRef.current = es;
+      es.onmessage = (event) => {
+        if (finished) return;
+        try {
+          const entry = JSON.parse(event.data) as {
+            type?: string;
+            message?: string;
+            snippet?: string;
+            ok?: boolean;
+          };
+          if (entry.type === "response" && entry.snippet) {
+            setPreTest((prev) =>
+              prev ? { ...prev, snippet: entry.snippet } : prev,
+            );
+          }
+          if (entry.type === "done") {
+            finish(
+              entry.ok === false ? "failed" : "success",
+              entry.message ||
+                (entry.ok === false
+                  ? t("Model test failed.")
+                  : t("Model connection verified.")),
+            );
+            return;
+          }
+          if (entry.type === "error") {
+            finish("failed", entry.message || t("Model test failed."));
+            return;
+          }
+          if (entry.message) {
+            setPreTest((prev) =>
+              prev ? { ...prev, message: entry.message! } : prev,
+            );
+          }
+        } catch {
+          // ignore malformed SSE event
+        }
+      };
+      es.onerror = () => {
+        finish("failed", t("Lost connection to model test stream."));
+      };
+    } catch (err) {
+      finish(
+        "failed",
+        err instanceof Error ? err.message : t("Model test failed."),
+      );
+    }
+  };
   return (
     <section aria-label={title} className={`min-w-0 p-5 ${subPanelClass}`}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -808,7 +976,50 @@ function AddModelPanel({
       <p className="mt-3 text-[13px] leading-relaxed text-[var(--muted-foreground)]">
         {t(service === "search" ? "settings.serviceConfig.search" : service === "videogen" ? "settings.serviceConfig.video" : "settings.serviceConfig.providers")}
       </p>
+      {preTest ? (
+        <div
+          role={preTest.state === "failed" ? "alert" : "status"}
+          className={`mt-4 flex items-start gap-2.5 rounded-xl border p-3 text-[12.5px] ${
+            preTest.state === "success"
+              ? "border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-400"
+              : preTest.state === "failed"
+                ? "border-red-500/30 bg-red-500/5 text-red-600 dark:text-red-400"
+                : "border-[color-mix(in_srgb,var(--border)_70%,transparent)] bg-[var(--background)] text-[var(--muted-foreground)]"
+          }`}
+        >
+          {preTest.state === "running" ? (
+            <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+          ) : preTest.state === "success" ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="font-medium">{preTest.message}</div>
+            {preTest.snippet ? (
+              <p className="break-words text-[12px] opacity-85">
+                {preTest.snippet}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-[color-mix(in_srgb,var(--border)_70%,transparent)] pt-4">
+        <button
+          type="button"
+          disabled={!canPreTest || preTest?.state === "running"}
+          onClick={() => void runPreAddTest()}
+          className={`${registryButton} inline-flex items-center gap-1.5`}
+        >
+          {preTest?.state === "running" ? (
+            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <FlaskConical size={14} aria-hidden="true" />
+          )}
+          {preTest?.state === "running"
+            ? t("Testing model…")
+            : t("Test model")}
+        </button>
         <button
           type="button"
           disabled={
